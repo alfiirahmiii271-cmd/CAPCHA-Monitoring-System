@@ -1,6 +1,7 @@
 ﻿
 """Chat AI untuk menjawab pertanyaan tentang statistik CAPTCHA Cap."""
 
+import json
 import os
 import time
 from datetime import datetime
@@ -10,6 +11,7 @@ from dotenv import load_dotenv
 from fastapi import APIRouter, HTTPException
 from google import genai
 from google.genai import errors, types
+from openai import OpenAI, OpenAIError
 from pydantic import BaseModel, Field
 
 import cap
@@ -19,29 +21,188 @@ load_dotenv()
 router = APIRouter()
 
 # ==========================================
-# BAGIAN 1: KONEKSI GOOGLE GEMINI
+# BAGIAN 1: KONFIGURASI PROVIDER AI
 # ==========================================
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
+# DASHBOARD_AI_PROVIDER adalah pilihan provider chatbot dashboard.
+# AI_PROVIDER milik gateway mentor tidak digunakan sebagai selector.
+#
+# Pilihan:
+# gemini     = Google Gemini
+# openai     = OpenAI resmi
+# compatible = API yang kompatibel dengan OpenAI
 
-if not GEMINI_API_KEY:
-    raise RuntimeError(
-        "GEMINI_API_KEY belum diatur di file .env"
-    )
+DASHBOARD_AI_PROVIDER = os.getenv(
+    "DASHBOARD_AI_PROVIDER",
+    "",
+).strip().lower()
 
-client = genai.Client(api_key=GEMINI_API_KEY)
+# Kompatibilitas dengan konfigurasi lama.
+# AI_PROVIDER=AUTOMATIC dari mentor tidak akan dipakai sebagai selector.
+if not DASHBOARD_AI_PROVIDER:
+    legacy_provider = os.getenv(
+        "AI_PROVIDER",
+        "gemini",
+    ).strip().lower()
 
-MODEL = os.environ.get(
-    "GEMINI_MODEL",
-    "gemini-3.1-flash-lite"
+    if legacy_provider in ("gemini", "openai", "compatible"):
+        DASHBOARD_AI_PROVIDER = legacy_provider
+    else:
+        DASHBOARD_AI_PROVIDER = "gemini"
+
+SUPPORTED_PROVIDERS = (
+    "gemini",
+    "openai",
+    "compatible",
 )
 
+if DASHBOARD_AI_PROVIDER not in SUPPORTED_PROVIDERS:
+    raise RuntimeError(
+        "DASHBOARD_AI_PROVIDER harus diisi "
+        "'gemini', 'openai', atau 'compatible'."
+    )
+
+gemini_client = None
+openai_client = None
+
+# Konfigurasi Gemini
+GEMINI_MODEL = os.getenv(
+    "GEMINI_MODEL",
+    "gemini-3.5-flash-lite",
+).strip()
+
+GEMINI_API_KEY = os.getenv(
+    "GEMINI_API_KEY",
+    "",
+).strip()
+
+# Konfigurasi OpenAI dan OpenAI-compatible
+OPENAI_MODEL = os.getenv(
+    "OPENAI_MODEL",
+    "",
+).strip()
+
+OPENAI_API_KEY = os.getenv(
+    "OPENAI_API_KEY",
+    "",
+).strip()
+
+OPENAI_BASE_URL = os.getenv(
+    "OPENAI_BASE_URL",
+    "https://api.openai.com/v1",
+).strip()
+
+if DASHBOARD_AI_PROVIDER == "gemini":
+
+    if not GEMINI_API_KEY:
+        raise RuntimeError(
+            "GEMINI_API_KEY belum diatur pada file .env."
+        )
+
+    if not GEMINI_MODEL:
+        raise RuntimeError(
+            "GEMINI_MODEL belum diatur pada file .env."
+        )
+
+    gemini_client = genai.Client(
+        api_key=GEMINI_API_KEY,
+    )
+
+elif DASHBOARD_AI_PROVIDER in ("openai", "compatible"):
+
+    if not OPENAI_API_KEY:
+        raise RuntimeError(
+            "OPENAI_API_KEY belum diatur pada file .env."
+        )
+
+    if not OPENAI_MODEL:
+        raise RuntimeError(
+            "OPENAI_MODEL belum diatur pada file .env."
+        )
+
+    if not OPENAI_BASE_URL:
+        raise RuntimeError(
+            "OPENAI_BASE_URL belum diatur pada file .env."
+        )
+
+    openai_client = OpenAI(
+        api_key=OPENAI_API_KEY,
+        base_url=OPENAI_BASE_URL,
+        timeout=60.0,
+        max_retries=0,
+    )
+
+print(
+    f"[AI] Provider aktif: {DASHBOARD_AI_PROVIDER}"
+)
 
 # ==========================================
 # BAGIAN 2: FUNGSI PENGAMBILAN STATISTIK CAP
 # ==========================================
 
-TOOLS = [
+def get_stats_for_ai(period, date=None):
+    """Mengambil dan menyiapkan statistik Cap untuk AI."""
+
+    if period not in cap.PERIODS:
+        raise ValueError(
+            "Periode statistik tidak valid."
+        )
+
+    if date is not None:
+
+        try:
+            datetime.strptime(date, "%Y-%m-%d")
+        except ValueError:
+            raise ValueError(
+                "Format tanggal harus YYYY-MM-DD."
+            )
+
+        if period != "today":
+            raise ValueError(
+                "Tanggal tertentu hanya dapat digunakan "
+                "dengan period='today'."
+            )
+
+    data = cap.load_stats(period, date)
+
+    if not isinstance(data, dict):
+        raise ValueError(
+            "Format data statistik dari Cap tidak valid."
+        )
+
+    if period == "today":
+
+        chart_data = data.get("chart", [])
+
+        if not isinstance(chart_data, list):
+            chart_data = []
+
+        data["chart"] = [
+            {
+                "jam_wib": datetime.fromtimestamp(
+                    item["bucket"],
+                    cap.WIB,
+                ).strftime("%H:%M"),
+                "challenges": item.get("challenges", 0),
+                "verified": item.get("verified", 0),
+                "failed": item.get("failed", 0),
+            }
+            for item in chart_data
+            if isinstance(item, dict)
+            and item.get("challenges", 0) > 0
+            and "bucket" in item
+        ]
+
+    else:
+        data.pop("chart", None)
+
+    return data
+
+# ==========================================
+# BAGIAN 3: DEFINISI TOOL GEMINI
+# ==========================================
+
+GEMINI_TOOLS = [
     types.Tool(
         function_declarations=[
             types.FunctionDeclaration(
@@ -79,46 +240,52 @@ TOOLS = [
     )
 ]
 
-
-def get_stats_for_ai(period, date=None):
-    """Mengambil dan menyiapkan statistik Cap untuk AI."""
-
-    data = cap.load_stats(period, date)
-
-    if not isinstance(data, dict):
-        raise ValueError(
-            "Format data statistik dari Cap tidak valid."
-        )
-
-    if period == "today":
-        chart_data = data.get("chart", [])
-
-        data["chart"] = [
-            {
-                "jam_wib": datetime.fromtimestamp(
-                    item["bucket"],
-                    cap.WIB
-                ).strftime("%H:%M"),
-                "challenges": item.get("challenges", 0),
-                "verified": item.get("verified", 0),
-                "failed": item.get("failed", 0),
-            }
-            for item in chart_data
-            if item.get("challenges", 0) > 0
-        ]
-
-    else:
-        data.pop("chart", None)
-
-    return data
-
-
 # ==========================================
-# BAGIAN 3: KONEKSI GEMINI DENGAN RETRY
+# BAGIAN 4: DEFINISI TOOL OPENAI-COMPATIBLE
 # ==========================================
 
-def generate_with_retry(contents, system_instruction):
-    """Mencoba kembali jika Gemini mengalami gangguan sementara."""
+OPENAI_TOOLS = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_stats",
+            "description": (
+                "Mengambil statistik CAPTCHA asli dari Cap. "
+                "Gunakan period='today' untuk statistik hari ini. "
+                "Untuk tanggal tertentu, gunakan period='today' "
+                "dan isi date dengan format YYYY-MM-DD. "
+                "Untuk periode 7, 28, atau 91 hari, gunakan "
+                "pilihan periode yang tersedia."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "period": {
+                        "type": "string",
+                        "enum": cap.PERIODS,
+                        "description": "Periode statistik yang diminta.",
+                    },
+                    "date": {
+                        "type": "string",
+                        "description": (
+                            "Tanggal tertentu dengan format YYYY-MM-DD. "
+                            "Bersifat opsional."
+                        ),
+                    },
+                },
+                "required": ["period"],
+                "additionalProperties": False,
+            },
+        },
+    }
+]
+
+# ==========================================
+# BAGIAN 5: KONEKSI GEMINI DENGAN RETRY
+# ==========================================
+
+def generate_gemini_with_retry(contents, system_instruction):
+    """Mengirim permintaan ke Gemini dengan mekanisme retry."""
 
     max_attempts = 4
 
@@ -127,12 +294,12 @@ def generate_with_retry(contents, system_instruction):
         waktu_mulai = time.perf_counter()
 
         try:
-            response = client.models.generate_content(
-                model=MODEL,
+            response = gemini_client.models.generate_content(
+                model=GEMINI_MODEL,
                 contents=contents,
                 config=types.GenerateContentConfig(
                     system_instruction=system_instruction,
-                    tools=TOOLS,
+                    tools=GEMINI_TOOLS,
                     max_output_tokens=1200,
                     automatic_function_calling=(
                         types.AutomaticFunctionCallingConfig(
@@ -152,6 +319,7 @@ def generate_with_retry(contents, system_instruction):
             return response
 
         except errors.APIError as error:
+
             status_code = getattr(error, "code", None)
 
             retryable_codes = (429, 500, 502, 503, 504)
@@ -165,20 +333,92 @@ def generate_with_retry(contents, system_instruction):
             delay = 2 ** (attempt + 1)
 
             print(
-                f"Gemini mengalami error {status_code}. "
+                f"[GEMINI] Error {status_code}. "
                 f"Percobaan {attempt + 1}/{max_attempts}. "
                 f"Mencoba kembali dalam {delay} detik."
             )
 
             time.sleep(delay)
 
+# ==========================================
+# BAGIAN 6: KONEKSI OPENAI-COMPATIBLE DENGAN RETRY
+# ==========================================
+
+def generate_openai_with_retry(messages, system_instruction):
+    """Mengirim permintaan ke OpenAI-compatible dengan retry."""
+
+    max_attempts = 4
+
+    request_messages = [
+        {
+            "role": "system",
+            "content": system_instruction,
+        },
+        *messages,
+    ]
+
+    for attempt in range(max_attempts):
+
+        waktu_mulai = time.perf_counter()
+
+        try:
+            response = openai_client.chat.completions.create(
+                model=OPENAI_MODEL,
+                messages=request_messages,
+                tools=OPENAI_TOOLS,
+                tool_choice="auto",
+                max_tokens=1200,
+            )
+
+            durasi = time.perf_counter() - waktu_mulai
+
+            print(
+                f"[PERFORMA] OpenAI-compatible merespons dalam "
+                f"{durasi:.2f} detik."
+            )
+
+            return response
+
+        except OpenAIError as error:
+
+            status_code = getattr(error, "status_code", None)
+
+            retryable_codes = (
+                408,
+                429,
+                500,
+                502,
+                503,
+                504,
+            )
+
+            retryable = (
+                status_code in retryable_codes
+                or status_code is None
+            )
+
+            if not retryable:
+                raise
+
+            if attempt == max_attempts - 1:
+                raise
+
+            delay = 2 ** (attempt + 1)
+
+            print(
+                f"[OPENAI-COMPATIBLE] Error {status_code}. "
+                f"Percobaan {attempt + 1}/{max_attempts}. "
+                f"Mencoba kembali dalam {delay} detik."
+            )
+
+            time.sleep(delay)
 
 # ==========================================
-# BAGIAN 4: INSTRUKSI DAN PROSES AI
+# BAGIAN 7: DETEKSI SAPAAN SEDERHANA
 # ==========================================
 
 def is_simple_greeting(message):
-    """Mendeteksi sapaan sederhana tanpa memanggil Gemini."""
+    """Mendeteksi sapaan sederhana tanpa memanggil AI."""
 
     greetings = {
         "halo",
@@ -200,29 +440,18 @@ def is_simple_greeting(message):
 
     return cleaned in greetings
 
+# ==========================================
+# BAGIAN 8: INSTRUKSI UTAMA CHATBOT
+# ==========================================
 
-def ask(messages):
-    """Mengirim percakapan ke Gemini dan menjalankan tool get_stats."""
+def build_system_instruction():
+    """Membuat instruksi utama Cap AI Assistant."""
 
-    # Jawab sapaan sederhana tanpa memanggil Gemini.
-    pesan_terakhir = messages[-1]["content"]
-
-    if is_simple_greeting(pesan_terakhir):
-        return {
-            "reply": (
-                "Halo! Selamat datang di Cap AI Assistant. "
-                "Ada yang bisa saya bantu terkait CAPTCHA, "
-                "statistik, atau aktivitas keamanan Cap?"
-            ),
-            "stats": None,
-        }
-
-    # Waktu Indonesia Barat.
     waktu_sekarang = datetime.now(cap.WIB).strftime(
         "%A, %d %B %Y pukul %H:%M WIB"
     )
 
-    system_instruction = f"""
+    return f"""
 Kamu adalah Cap AI Assistant, asisten analisis statistik CAPTCHA
 yang profesional dan terintegrasi dengan dashboard Cap.
 
@@ -279,10 +508,17 @@ Arti data:
 - rateLimited: jumlah permintaan yang terkena pembatasan.
 """
 
-    # Mengubah riwayat browser menjadi percakapan Gemini.
+# ==========================================
+# BAGIAN 9: PROSES CHAT GEMINI
+# ==========================================
+
+def ask_gemini(messages, system_instruction):
+    """Memproses percakapan Gemini dan menjalankan tool get_stats."""
+
     contents = []
 
     for message in messages:
+
         role = (
             "user"
             if message["role"] == "user"
@@ -300,20 +536,19 @@ Arti data:
             )
         )
 
-    # Menyimpan statistik terakhir yang berhasil diambil.
     latest_stats = None
 
-    # Maksimal lima putaran pemanggilan fungsi.
     for _ in range(5):
 
-        response = generate_with_retry(
+        response = generate_gemini_with_retry(
             contents=contents,
             system_instruction=system_instruction,
         )
 
-        function_calls = response.function_calls
+        function_calls = response.function_calls or []
 
         if not function_calls:
+
             return {
                 "reply": (response.text or "").strip(),
                 "stats": latest_stats,
@@ -338,6 +573,7 @@ Arti data:
         for function_call in function_calls:
 
             try:
+
                 if function_call.name != "get_stats":
                     raise ValueError(
                         "Fungsi yang diminta tidak dikenal."
@@ -358,8 +594,9 @@ Arti data:
                 }
 
             except Exception as error:
+
                 print(
-                    "Kesalahan saat mengambil statistik Cap: "
+                    "[CAP] Kesalahan saat mengambil statistik: "
                     f"{error}"
                 )
 
@@ -390,40 +627,195 @@ Arti data:
         "stats": latest_stats,
     }
 
+# ==========================================
+# BAGIAN 10: PROSES CHAT OPENAI-COMPATIBLE
+# ==========================================
+
+def ask_openai(messages, system_instruction):
+    """Memproses percakapan OpenAI-compatible dan menjalankan tool."""
+
+    conversation = [
+        {
+            "role": message["role"],
+            "content": message["content"],
+        }
+        for message in messages
+    ]
+
+    latest_stats = None
+
+    for _ in range(5):
+
+        response = generate_openai_with_retry(
+            messages=conversation,
+            system_instruction=system_instruction,
+        )
+
+        if not response.choices:
+            raise ValueError(
+                "OpenAI-compatible tidak memberikan jawaban."
+            )
+
+        assistant_message = response.choices[0].message
+        tool_calls = assistant_message.tool_calls or []
+
+        if not tool_calls:
+
+            return {
+                "reply": (
+                    assistant_message.content or ""
+                ).strip(),
+                "stats": latest_stats,
+            }
+
+        conversation.append(
+            assistant_message.model_dump(
+                exclude_none=True
+            )
+        )
+
+        for tool_call in tool_calls:
+
+            try:
+
+                if tool_call.function.name != "get_stats":
+                    raise ValueError(
+                        "Fungsi yang diminta tidak dikenal."
+                    )
+
+                arguments = json.loads(
+                    tool_call.function.arguments or "{}"
+                )
+
+                if not isinstance(arguments, dict):
+                    raise ValueError(
+                        "Argumen fungsi harus berupa objek."
+                    )
+
+                function_result = get_stats_for_ai(
+                    **arguments
+                )
+
+                latest_stats = function_result
+
+                tool_result = {
+                    "result": function_result
+                }
+
+            except Exception as error:
+
+                print(
+                    "[CAP] Kesalahan saat mengambil statistik: "
+                    f"{error}"
+                )
+
+                tool_result = {
+                    "error": str(error)
+                }
+
+            conversation.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
+                    "content": json.dumps(
+                        tool_result,
+                        ensure_ascii=False,
+                        default=str,
+                    ),
+                }
+            )
+
+    return {
+        "reply": (
+            "Pertanyaan terlalu kompleks untuk diproses "
+            "dalam satu percakapan. Silakan coba dengan "
+            "pertanyaan yang lebih sederhana."
+        ),
+        "stats": latest_stats,
+    }
 
 # ==========================================
-# BAGIAN 5: VALIDASI PESAN
+# BAGIAN 11: FUNGSI UTAMA CHATBOT
+# ==========================================
+
+def ask(messages):
+    """Memproses percakapan menggunakan provider yang dipilih."""
+
+    if not messages:
+        raise ValueError(
+            "Pesan percakapan tidak boleh kosong."
+        )
+
+    pesan_terakhir = messages[-1]["content"]
+
+    # Sapaan sederhana tidak perlu memanggil API AI.
+    if is_simple_greeting(pesan_terakhir):
+
+        return {
+            "reply": (
+                "Halo! Selamat datang di Cap AI Assistant. "
+                "Ada yang bisa saya bantu terkait CAPTCHA, "
+                "statistik, atau aktivitas keamanan Cap?"
+            ),
+            "stats": None,
+        }
+
+    system_instruction = build_system_instruction()
+
+    if DASHBOARD_AI_PROVIDER == "gemini":
+
+        return ask_gemini(
+            messages,
+            system_instruction,
+        )
+
+    if DASHBOARD_AI_PROVIDER in ("openai", "compatible"):
+
+        return ask_openai(
+            messages,
+            system_instruction,
+        )
+
+    raise RuntimeError(
+        "Provider AI tidak dikenali."
+    )
+
+# ==========================================
+# BAGIAN 12: VALIDASI PESAN
 # ==========================================
 
 class Msg(BaseModel):
+
     role: Literal["user", "assistant"]
+
     content: str = Field(
         min_length=1,
-        max_length=8000
+        max_length=8000,
     )
-
 
 class ChatIn(BaseModel):
+
     messages: list[Msg] = Field(
         min_length=1,
-        max_length=40
+        max_length=40,
     )
 
-
 # ==========================================
-# BAGIAN 6: ENDPOINT CHATBOT
+# BAGIAN 13: ENDPOINT CHATBOT
 # ==========================================
 
 @router.post("/api/chat")
 def post_chat(body: ChatIn):
 
     if body.messages[0].role != "user":
+
         raise HTTPException(
             status_code=400,
             detail="Pesan pertama harus berasal dari pengguna.",
         )
 
     if body.messages[-1].role != "user":
+
         raise HTTPException(
             status_code=400,
             detail="Pesan terakhir harus berasal dari pengguna.",
@@ -435,6 +827,7 @@ def post_chat(body: ChatIn):
     ]
 
     try:
+
         result = ask(messages)
 
         reply = (
@@ -443,15 +836,33 @@ def post_chat(body: ChatIn):
         )
 
     except errors.APIError as error:
+
+        print(f"[GEMINI] Kesalahan API: {error}")
+
         raise HTTPException(
             status_code=502,
             detail=(
-                "Gagal menghubungi Google Gemini: "
-                f"{error}"
+                "Gagal menghubungi Google Gemini. "
+                "Periksa API key, model, dan koneksi."
+            ),
+        )
+
+    except OpenAIError as error:
+
+        print(
+            f"[OPENAI-COMPATIBLE] Kesalahan API: {error}"
+        )
+
+        raise HTTPException(
+            status_code=502,
+            detail=(
+                "Gagal menghubungi layanan OpenAI-compatible. "
+                "Periksa BASE_URL, API key, dan model."
             ),
         )
 
     except Exception as error:
+
         print(
             f"Kesalahan pada proses chatbot: {error}"
         )

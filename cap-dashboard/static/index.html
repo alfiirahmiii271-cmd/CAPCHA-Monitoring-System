@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cap CAPTCHA Analytics Dashboard</title>
+    <title>CAP ANALYTICS - Dashboard</title>
 
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
@@ -70,6 +70,7 @@
             display: grid;
             place-items: center;
             font-size: 23px;
+            flex-shrink: 0;
         }
 
         .brand h2 {
@@ -424,6 +425,7 @@
             border-radius: 20px;
             font-size: 11px;
             font-weight: 700;
+            white-space: nowrap;
         }
 
         #msgs {
@@ -558,77 +560,42 @@
             background: #475569;
         }
 
-        
-/* DASHBOARD TWO-COLUMN LAYOUT */
-.dashboard-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
-    gap: 20px;
-    align-items: stretch;
-}
+        /* DASHBOARD TWO-COLUMN LAYOUT */
 
-.dashboard-main {
-    min-width: 0;
-}
+        .dashboard-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 360px;
+            gap: 20px;
+            align-items: stretch;
+        }
 
-.dashboard-layout .panel {
-    margin-top: 20px;
-    position: sticky;
-    top: 20px;
-    height: calc(100vh - 40px);
-    min-height: 560px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-}
+        .dashboard-main {
+            min-width: 0;
+        }
 
-.dashboard-layout #msgs {
-    flex: 1;
-    min-height: 120px;
-    max-height: none;
-}
+        .dashboard-layout .panel {
+            margin-top: 20px;
+            position: sticky;
+            top: 20px;
+            height: calc(100vh - 40px);
+            min-height: 560px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
 
-.dashboard-layout #form,
-.dashboard-layout #clear {
-    flex-shrink: 0;
-}
+        .dashboard-layout #msgs {
+            flex: 1;
+            min-height: 120px;
+            max-height: none;
+        }
 
-@media (max-width: 1200px) {
-    .dashboard-layout {
-        grid-template-columns: minmax(0, 1fr) 320px;
-        gap: 15px;
-    }
+        .dashboard-layout #form,
+        .dashboard-layout #clear {
+            flex-shrink: 0;
+        }
 
-    .dashboard-layout .cards {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-}
-
-@media (max-width: 900px) {
-    .dashboard-layout {
-        grid-template-columns: minmax(0, 1fr);
-    }
-
-    .dashboard-layout .panel {
-        position: static;
-        height: 600px;
-        min-height: 500px;
-    }
-}
-
-@media (max-width: 700px) {
-    .dashboard-layout .panel {
-        height: 550px;
-    }
-}
-
-@media (max-width: 400px) {
-    .dashboard-layout .cards {
-        grid-template-columns: 1fr;
-    }
-}
-
-/* FOOTER */
+        /* FOOTER */
 
         .footer {
             text-align: center;
@@ -639,6 +606,17 @@
 
         /* RESPONSIVE */
 
+        @media (max-width: 1200px) {
+            .dashboard-layout {
+                grid-template-columns: minmax(0, 1fr) 320px;
+                gap: 15px;
+            }
+
+            .dashboard-layout .cards {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
         @media (max-width: 1100px) {
             .cards {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -646,6 +624,18 @@
 
             .main {
                 padding: 25px;
+            }
+        }
+
+        @media (max-width: 900px) {
+            .dashboard-layout {
+                grid-template-columns: minmax(0, 1fr);
+            }
+
+            .dashboard-layout .panel {
+                position: static;
+                height: 600px;
+                min-height: 500px;
             }
         }
 
@@ -725,9 +715,17 @@
             .msg.assistant {
                 margin-right: 5%;
             }
+
+            .dashboard-layout .panel {
+                height: 550px;
+            }
         }
 
         @media (max-width: 400px) {
+            .dashboard-layout .cards {
+                grid-template-columns: 1fr;
+            }
+
             .toolbar-actions {
                 width: 100%;
                 flex-direction: column;
@@ -756,6 +754,7 @@
 
         <div class="brand">
             <div class="brand-icon">🛡️</div>
+
             <div class="brand-text">
                 <h2>CAP ANALYTICS</h2>
                 <p>Security Monitoring</p>
@@ -764,29 +763,22 @@
 
         <div class="nav-label">MENU UTAMA</div>
 
+        <!-- HANYA MENU DASHBOARD -->
         <a href="#dashboard" class="nav-link active">
             <span class="nav-icon">▦</span>
             <span class="nav-text">Dashboard</span>
         </a>
 
-        <a href="#statistics" class="nav-link">
-            <span class="nav-icon">▥</span>
-            <span class="nav-text">Statistik CAPTCHA</span>
-        </a>
-
-        <a href="#assistant" class="nav-link">
-            <span class="nav-icon">✧</span>
-            <span class="nav-text">AI Assistant</span>
-        </a>
-
         <div class="sidebar-bottom">
-            <div><span class="online-dot"></span> Sistem aktif</div>
+            <div>
+                <span class="online-dot"></span>
+                Sistem aktif
+            </div>
             <div>Cap CAPTCHA Analytics</div>
             <div>Monitoring Dashboard</div>
         </div>
 
     </aside>
-
 
     <!-- MAIN CONTENT -->
     <main class="main" id="dashboard">
@@ -801,6 +793,7 @@
 
             <div class="admin">
                 <div class="admin-avatar">A</div>
+
                 <div class="admin-info">
                     <strong>Administrator</strong>
                     <span>System Monitoring</span>
@@ -808,7 +801,6 @@
             </div>
 
         </header>
-
 
         <!-- FILTER -->
         <div class="toolbar">
@@ -827,147 +819,152 @@
                     <option value="alltime">Semua waktu</option>
                 </select>
 
-                <button id="refresh">↻ Perbarui Data</button>
+                <button id="refresh">
+                    ↻ Perbarui Data
+                </button>
 
             </div>
 
         </div>
-
 
         <p id="status">Memuat statistik...</p>
         <p id="error"></p>
 
-
         <div class="dashboard-layout">
-<div class="dashboard-main">
 
-<!-- STATISTIC CARDS -->
-        <section class="cards">
+            <div class="dashboard-main">
 
-            <div class="card">
-                <div class="stat-top">
-                    <p>Total Challenges</p>
-                    <div class="stat-icon icon-blue">▦</div>
+                <!-- STATISTIC CARDS -->
+                <section class="cards">
+
+                    <div class="card">
+                        <div class="stat-top">
+                            <p>Total Challenges</p>
+                            <div class="stat-icon icon-blue">▦</div>
+                        </div>
+
+                        <h2 class="stat-number" id="challenges">0</h2>
+                        <p class="stat-description">Total tantangan CAPTCHA</p>
+                    </div>
+
+                    <div class="card">
+                        <div class="stat-top">
+                            <p>Verified</p>
+                            <div class="stat-icon icon-green">✓</div>
+                        </div>
+
+                        <h2 class="stat-number" id="verified">0</h2>
+                        <p class="stat-description">Verifikasi berhasil</p>
+                    </div>
+
+                    <div class="card">
+                        <div class="stat-top">
+                            <p>Failed</p>
+                            <div class="stat-icon icon-red">✕</div>
+                        </div>
+
+                        <h2 class="stat-number" id="failed">0</h2>
+                        <p class="stat-description">Verifikasi gagal</p>
+                    </div>
+
+                    <div class="card">
+                        <div class="stat-top">
+                            <p>Rate Limited</p>
+                            <div class="stat-icon icon-orange">⚠</div>
+                        </div>
+
+                        <h2 class="stat-number" id="rateLimited">0</h2>
+                        <p class="stat-description">Permintaan dibatasi</p>
+                    </div>
+
+                </section>
+
+                <!-- SUCCESS RATE -->
+                <section class="card success-card">
+
+                    <div class="success-content">
+
+                        <div>
+                            <p>Success Rate</p>
+
+                            <h2 id="successRate">0%</h2>
+
+                            <p class="stat-description">
+                                Persentase keberhasilan verifikasi CAPTCHA
+                            </p>
+                        </div>
+
+                        <div class="success-icon">📈</div>
+
+                    </div>
+
+                </section>
+
+                <!-- CHART -->
+                <section class="chart-panel" id="statistics">
+
+                    <div class="section-heading">
+
+                        <div>
+                            <h2>Grafik Aktivitas CAPTCHA</h2>
+                            <p>Perbandingan verifikasi berhasil dan gagal</p>
+                        </div>
+
+                        <span class="ai-status">● Data Statistik</span>
+
+                    </div>
+
+                    <div class="chart-container">
+                        <canvas id="captchaChart"></canvas>
+                    </div>
+
+                </section>
+
+            </div>
+
+            <!-- AI CHATBOT -->
+            <section class="panel" id="assistant">
+
+                <div class="chat-heading">
+
+                    <div>
+                        <h2>✧ AI CAPTCHA Assistant</h2>
+                        <p>
+                            Asisten AI untuk analisis statistik dan aktivitas CAPTCHA.
+                        </p>
+                    </div>
+
+                    <span class="ai-status">● AI Assistant</span>
+
                 </div>
-                <h2 class="stat-number" id="challenges">0</h2>
-                <p class="stat-description">Total tantangan CAPTCHA</p>
-            </div>
 
-            <div class="card">
-                <div class="stat-top">
-                    <p>Verified</p>
-                    <div class="stat-icon icon-green">✓</div>
-                </div>
-                <h2 class="stat-number" id="verified">0</h2>
-                <p class="stat-description">Verifikasi berhasil</p>
-            </div>
+                <div id="msgs" aria-live="polite"></div>
 
-            <div class="card">
-                <div class="stat-top">
-                    <p>Failed</p>
-                    <div class="stat-icon icon-red">✕</div>
-                </div>
-                <h2 class="stat-number" id="failed">0</h2>
-                <p class="stat-description">Verifikasi gagal</p>
-            </div>
+                <form id="form">
 
-            <div class="card">
-                <div class="stat-top">
-                    <p>Rate Limited</p>
-                    <div class="stat-icon icon-orange">⚠</div>
-                </div>
-                <h2 class="stat-number" id="rateLimited">0</h2>
-                <p class="stat-description">Permintaan dibatasi</p>
-            </div>
+                    <textarea
+                        id="input"
+                        rows="2"
+                        maxlength="2000"
+                        placeholder="Tanyakan sesuatu tentang statistik CAPTCHA..."
+                        aria-label="Tulis pertanyaan untuk AI"
+                    ></textarea>
 
-        </section>
+                    <button id="send" type="submit">
+                        Kirim ➤
+                    </button>
 
+                </form>
 
-        <!-- SUCCESS RATE -->
-        <section class="card success-card">
-
-            <div class="success-content">
-
-                <div>
-                    <p>Success Rate</p>
-                    <h2 id="successRate">0%</h2>
-                    <p class="stat-description">
-                        Persentase keberhasilan verifikasi CAPTCHA
-                    </p>
-                </div>
-
-                <div class="success-icon">📈</div>
-
-            </div>
-
-        </section>
-
-
-        <!-- CHART -->
-        <section class="chart-panel" id="statistics">
-
-            <div class="section-heading">
-
-                <div>
-                    <h2>Grafik Aktivitas CAPTCHA</h2>
-                    <p>Perbandingan verifikasi berhasil dan gagal</p>
-                </div>
-
-                <span class="ai-status">● Data Statistik</span>
-
-            </div>
-
-            <div class="chart-container">
-                <canvas id="captchaChart"></canvas>
-            </div>
-
-        </section>
-
-
-        </div>
-
-<!-- AI CHATBOT -->
-        <section class="panel" id="assistant">
-
-            <div class="chat-heading">
-
-                <div>
-                    <h2>✧ AI CAPTCHA Assistant</h2>
-                    <p>Asisten AI untuk analisis statistik dan aktivitas CAPTCHA.</p>
-                </div>
-
-                <span class="ai-status">● AI Assistant</span>
-
-            </div>
-
-            <div id="msgs" aria-live="polite"></div>
-
-            <form id="form">
-
-                <textarea
-                    id="input"
-                    rows="2"
-                    maxlength="2000"
-                    placeholder="Tanyakan sesuatu tentang statistik CAPTCHA..."
-                    aria-label="Tulis pertanyaan untuk AI"
-                ></textarea>
-
-                <button id="send" type="submit">
-                    Kirim ➤
+                <button id="clear" type="button">
+                    ↻ Chat Baru
                 </button>
 
-            </form>
-
-            <button id="clear" type="button">
-                ↻ Chat Baru
-            </button>
-
-        </section>
-
+            </section>
 
         </div>
 
-<!-- FOOTER -->
+        <!-- FOOTER -->
         <footer class="footer">
             Cap CAPTCHA Analytics Dashboard
             <br>
@@ -976,8 +973,7 @@
 
     </main>
 
-
-    <!-- JAVASCRIPT -->
+    <!-- JAVASCRIPT CHATBOT -->
     <script src="/chat.js"></script>
 
 </body>
